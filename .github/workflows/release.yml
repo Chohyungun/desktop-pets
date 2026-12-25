@@ -62,4 +62,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: files }
       - env: { GH_TOKEN: '${{ github.token }}' }
-        run: gh release create "$GITHUB_REF_NAME" files/mac/*.zip files/windows/*.exe --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "윈도우에서는 exe 파일을, 맥에서는 zip 파일을 받으면 됩니다. 설치 방법은 README에 적어 두었습니다."
+        run: |
+          # 웹에서 릴리스를 먼저 만들었으면 파일만 올린다
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "윈도우에서는 exe 파일을, 맥에서는 zip 파일을 받으면 됩니다. 설치 방법은 README에 적어 두었습니다."
+          gh release upload "$GITHUB_REF_NAME" files/mac/*.zip files/windows/*.exe --repo "$GITHUB_REPOSITORY" --clobber
