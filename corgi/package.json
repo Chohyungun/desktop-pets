@@ -1,0 +1,53 @@
+{
+  "name": "corgi-walk",
+  "productName": "Corgi",
+  "version": "1.0.0",
+  "description": "코기 산책",
+  "author": "Chohyungun",
+  "main": "main.js",
+  "private": true,
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "dependencies": {
+    "koffi": "3.5.1"
+  },
+  "build": {
+    "appId": "local.corgi.walk",
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "tray.png",
+      "!node_modules/@koromix/koffi-linux*"
+    ],
+    "electronLanguages": [
+      "ko",
+      "en-US"
+    ],
+    "icon": "icon.png",
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "Corgi.exe",
+      "unpackDirName": "corgi-walk"
+    }
+  },
+  "optionalDependencies": {
+    "@koromix/koffi-win32-x64": "3.5.1"
+  },
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win portable --x64 --publish never"
+  }
+}
