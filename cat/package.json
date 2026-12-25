@@ -1,0 +1,53 @@
+{
+  "name": "yellow-cat",
+  "productName": "YellowCat",
+  "version": "1.0.0",
+  "description": "노란 고양이",
+  "author": "Chohyungun",
+  "main": "main.js",
+  "private": true,
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "dependencies": {
+    "koffi": "3.5.1"
+  },
+  "build": {
+    "appId": "local.yellowcat.walk",
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "tray.png",
+      "!node_modules/@koromix/koffi-linux*"
+    ],
+    "electronLanguages": [
+      "ko",
+      "en-US"
+    ],
+    "icon": "icon.png",
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "YellowCat.exe",
+      "unpackDirName": "yellow-cat"
+    }
+  },
+  "optionalDependencies": {
+    "@koromix/koffi-win32-x64": "3.5.1"
+  },
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win portable --x64 --publish never"
+  }
+}
