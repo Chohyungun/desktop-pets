@@ -15,6 +15,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -52,15 +53,19 @@ class PetWindow(
     private class Frame(val x: Double, val y: Double, val say: String, val sayX: Double, val sayY: Double, val ballX: Double, val ballY: Double, val ballTurn: Double)
 
     @Volatile private var frame: Frame? = null
-    private val place = Runnable { frame?.let(::move) }
+    private val waiting = AtomicBoolean()
+    private val place = Runnable {
+        waiting.set(false)
+        frame?.let(::move)
+    }
 
     private inner class Bridge {
         @JavascriptInterface
         fun frame(x: Double, y: Double, say: String, sayX: Double, sayY: Double, ballX: Double, ballY: Double, ballTurn: Double) {
             if (!x.isFinite() || !y.isFinite() || !sayX.isFinite() || !sayY.isFinite() || !ballX.isFinite() || !ballY.isFinite()) return
             frame = Frame(x, y, say, sayX, sayY, ballX, ballY, ballTurn)
-            main.removeCallbacks(place)
-            main.post(place)
+            // 이미 줄을 서 있으면 다시 세우지 않는다. 느린 기기에서 차례가 계속 밀려 창이 멈추는 것을 막는다.
+            if (waiting.compareAndSet(false, true)) main.post(place)
         }
     }
 
@@ -111,6 +116,12 @@ class PetWindow(
         applyArea()
     }
 
+    /** 화면이 돌아가면 새 바닥으로 떨어진다. quarters는 90도씩 돌아간 횟수다. */
+    fun turn(quarters: Int, area: Rect) {
+        this.area = area
+        if (loaded) run("corgi.turn($quarters,${screenList()})")
+    }
+
     // 그림 원본 기준으로 폭 580, 높이 500이면 모든 자세가 들어간다
     private fun measure() {
         val s = .34f * size * dp
@@ -123,8 +134,10 @@ class PetWindow(
     private fun applyArea() {
         if (!loaded) return
         run("corgi.size($size)")
-        run("corgi.setup(0,[{x:${area.left / dp},y:${area.top / dp},w:${area.width() / dp},h:${area.height() / dp}}])")
+        run("corgi.setup(0,${screenList()})")
     }
+
+    private fun screenList() = "[{x:${area.left / dp},y:${area.top / dp},w:${area.width() / dp},h:${area.height() / dp}}]"
 
     private fun run(js: String, then: ((String) -> Unit)? = null) {
         if (!closed) web.evaluateJavascript(js, then)

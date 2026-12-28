@@ -35,6 +35,22 @@ def windows():
     return found
 
 
+def track(action, count):
+    """기기 안에서 action을 실행하며 창 아래쪽 끝의 위치를 촘촘히 읽는다"""
+    out = sh(f"{action}; for i in $(seq {count}); do dumpsys window windows | grep -E '^  Window #|rame='; done; wait")
+    path, name = {}, None
+    for line in out.splitlines():
+        if line.startswith("  Window #"):
+            m = re.search(r"(pet-\w+)\}", line)
+            name = m and m[1]
+        elif name:
+            m = re.search(r"(?:\bframe|mFrame)=\[-?\d+,-?\d+\]\[-?\d+,(-?\d+)\]", line)
+            if m:
+                path.setdefault(name, []).append(int(m[1]))
+                name = None
+    return path
+
+
 def find(text, tries=5):
     """화면에서 글자를 찾아 가운데 좌표를 돌려준다"""
     for _ in range(tries):
@@ -111,9 +127,12 @@ sh("input keyevent HOME")
 time.sleep(3)
 shot("4-home")
 seen = {n: set() for n in w}
-for _ in range(25):
+# 셋 다 쉬고 있을 때도 있어서 움직일 때까지 기다린다
+for _ in range(120):
     for n, v in windows().items():
         seen.setdefault(n, set()).add(v[:2])
+    if any(len(v) > 3 for v in seen.values()):
+        break
     time.sleep(0.5)
 check("움직임", any(len(v) > 3 for v in seen.values()), str({k: len(v) for k, v in seen.items()}))
 check("화면 안에 있음", all(-60 * dp < v[0] and v[2] < width + 60 * dp and v[3] <= height for v in windows().values()), str(windows()))
@@ -136,13 +155,12 @@ time.sleep(0.5)
 shot("6-pat")
 
 x, y = body(calm("pet-cat"))
-drag = subprocess.Popen(["adb", "shell", f"input swipe {x} {y} {width // 2} {height // 3} 5000"])
-top = height
-while drag.poll() is None:
-    top = min(top, windows()["pet-cat"][3])
-    if top < height * 0.7 and not os.path.exists(f"{OUT}/7-drag.png"):
-        shot("7-drag")
-check("끌어서 옮기기", top < height * 0.6, str(top))
+path = track(f"input swipe {x} {y} {width // 2} {height // 3} 5000 & true", 60).get("pet-cat", [])
+check("끌어서 옮기기", path and min(path) < height * 0.6, f"{min(path, default=None)} ({len(path)}번 읽음)")
+time.sleep(3)
+x, y = body(calm("pet-cat"))
+sh(f"input swipe {x} {y} {width // 2} {height // 3} 3000 & sleep 2; screencap -p /sdcard/drag.png; wait")
+adb("pull", "/sdcard/drag.png", f"{OUT}/7-drag.png")
 time.sleep(3)
 check("놓으면 내려앉기", windows()["pet-cat"][3] > height * 0.8, str(windows()["pet-cat"]))
 
@@ -184,10 +202,15 @@ check("들여보내기", "pet-menu" not in windows() and len(windows()) == count
 
 sh("settings put system accelerometer_rotation 0")
 sh(f"am start -W -n {APP}/.MainActivity")
-sh("settings put system user_rotation 1")
-time.sleep(6)
+path = track("settings put system user_rotation 1", 60)
+# 세로 화면일 때 읽은 위치는 뺀다
+path = {n: [y for y in v if y <= width] for n, v in path.items()}
+check("화면을 돌리면 떨어짐", path and all(v and min(v) < width * 0.75 for v in path.values()),
+      str({n: v[:1] + [min(v, default=None)] + v[-1:] + [f"{len(v)}번 읽음"] for n, v in path.items()}))
+time.sleep(5)
 shot("11-landscape")
 w = windows()
+check("바닥에 내려앉기", all(v[3] > width * 0.9 for v in w.values()), str(w))
 check("가로 화면", all(v[3] <= width and v[2] <= height + 60 * dp for v in w.values()), str(w))
 sh("settings put system user_rotation 0")
 time.sleep(4)

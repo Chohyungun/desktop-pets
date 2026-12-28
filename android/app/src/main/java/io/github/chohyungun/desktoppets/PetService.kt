@@ -18,11 +18,14 @@ import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.Icon
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.view.ContextThemeWrapper
+import android.view.Display
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.provider.Settings as SystemSettings
@@ -37,6 +40,10 @@ class PetService : Service(), SharedPreferences.OnSharedPreferenceChangeListener
     private val main = Handler(Looper.getMainLooper())
     private var hidden = false
     private var screenOn = true
+    private var rotation = 0
+    private var turning = false
+    private var displayLit = true
+    private var area = Rect()
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -46,6 +53,22 @@ class PetService : Service(), SharedPreferences.OnSharedPreferenceChangeListener
                 else -> !getSystemService(KeyguardManager::class.java).isKeyguardLocked
             }
             applyVisibility()
+        }
+    }
+
+    // 가로에서 반대쪽 가로로 바로 뒤집으면 onConfigurationChanged가 오지 않아서 화면 회전을 직접 듣는다
+    private val displays = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = Unit
+        override fun onDisplayRemoved(id: Int) = Unit
+        override fun onDisplayChanged(id: Int) {
+            if (id != Display.DEFAULT_DISPLAY) return
+            checkRotation()
+            // 잠그지 않은 채 화면만 꺼지는 경우에도 멈춘다
+            val lit = display()?.state != Display.STATE_OFF
+            if (lit != displayLit) {
+                displayLit = lit
+                applyVisibility()
+            }
         }
     }
 
@@ -65,6 +88,12 @@ class PetService : Service(), SharedPreferences.OnSharedPreferenceChangeListener
             addAction(Intent.ACTION_USER_PRESENT)
         })
         settings.prefs.registerOnSharedPreferenceChangeListener(this)
+        rotation = currentRotation()
+        // 화면이 꺼진 상태에서 시스템이 서비스를 다시 띄우기도 한다
+        screenOn = getSystemService(PowerManager::class.java).isInteractive &&
+            !getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        displayLit = display()?.state != Display.STATE_OFF
+        getSystemService(DisplayManager::class.java).registerDisplayListener(displays, main)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -81,6 +110,7 @@ class PetService : Service(), SharedPreferences.OnSharedPreferenceChangeListener
         running = false
         settings.prefs.unregisterOnSharedPreferenceChangeListener(this)
         unregisterReceiver(screen)
+        getSystemService(DisplayManager::class.java).unregisterDisplayListener(displays)
         main.removeCallbacksAndMessages(null)
         menu.close()
         pets.values.forEach { it.close() }
@@ -92,17 +122,44 @@ class PetService : Service(), SharedPreferences.OnSharedPreferenceChangeListener
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (checkRotation() || turning) return
         menu.close()
-        // 회전 직후에는 화면 크기가 아직 바뀌지 않은 기기가 있어 한 번 더 맞춘다
         sync()
-        main.postDelayed({ sync() }, 500)
+    }
+
+    private fun display() = getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+    private fun currentRotation() = display()?.rotation ?: 0
+
+    private fun checkRotation(): Boolean {
+        val now = currentRotation()
+        val quarters = (now - rotation + 4) % 4
+        if (quarters == 0) return false
+        rotation = now
+        menu.close()
+        turning = true
+        turn(quarters, 0)
+        return true
+    }
+
+    /** 회전 직후에는 화면 크기가 아직 바뀌지 않은 기기가 있어 바뀔 때까지 잠깐 기다린다 */
+    private fun turn(quarters: Int, tries: Int) {
+        val next = walkingArea()
+        val swapped = (next.width() > next.height()) != (area.width() > area.height())
+        if (quarters % 2 == 1 && !swapped && tries < 10) {
+            main.postDelayed({ turn(quarters, tries + 1) }, 40)
+            return
+        }
+        turning = false
+        area = next
+        pets.values.forEach { it.turn(quarters, next) }
+        main.postDelayed({ if (running) sync() }, 600)
     }
 
     /** 설정에 맞춰 창을 늘리거나 줄인다 */
     private fun sync() {
         if (!SystemSettings.canDrawOverlays(this) || !settings.anyOn()) { stopSelf(); return }
         running = true
-        val area = walkingArea()
+        area = walkingArea()
         val size = settings.size / 100f
         for (pet in Pet.entries) {
             val on = settings.isOn(pet)
@@ -110,7 +167,7 @@ class PetService : Service(), SharedPreferences.OnSharedPreferenceChangeListener
             if (on && window == null) {
                 pets[pet] = PetWindow(this, pet, wm, font, ::openMenu, ::restart).also {
                     it.open(area, size)
-                    if (hidden || !screenOn) it.setVisible(false)
+                    if (!shown()) it.setVisible(false)
                 }
             } else if (!on && window != null) {
                 window.close()
@@ -126,9 +183,11 @@ class PetService : Service(), SharedPreferences.OnSharedPreferenceChangeListener
     }
 
     private fun applyVisibility() {
-        if (hidden || !screenOn) menu.close()
-        pets.values.forEach { it.setVisible(!hidden && screenOn) }
+        if (!shown()) menu.close()
+        pets.values.forEach { it.setVisible(shown()) }
     }
+
+    private fun shown() = !hidden && screenOn && displayLit
 
     /** 내비게이션 바와 카메라 구멍을 뺀 화면 영역 */
     @SuppressLint("InternalInsetResource", "DiscouragedApi")

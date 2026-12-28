@@ -29,7 +29,9 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 {
 // PET: 휴대폰용. 작은 창 하나에 한 마리만 그리고, 창을 옮기는 일은 앱이 맡는다.
 const APP=document.documentElement.classList.contains('app'),PET=location.hash.startsWith('#pet');
-const cv=document.getElementById('c');let g=cv.getContext('2d');
+const cv=document.getElementById('c');
+// 창이 작아서 휴대폰에서는 그래픽 칩으로 넘기는 것보다 직접 그리는 편이 전기를 덜 쓴다
+const soft=PET?{willReadFrequently:true}:undefined;let g=cv.getContext('2d',soft);
 const calm=!APP&&matchMedia('(prefers-reduced-motion:reduce)').matches;
 const {PI,sin,cos,min,max,abs,random,hypot,exp,atan2}=Math,TAU=PI*2;
 const lerp=(a,b,t)=>a+(b-a)*t,cl=(v,a=0,b=1)=>max(a,min(b,v)),rnd=(a,b)=>a+random()*(b-a),pick=a=>a[random()*a.length|0];
@@ -122,7 +124,34 @@ function bigLeap(d){
   if(d.x<sc.x+sc.w*.2)d.dir=1;if(d.x>sc.x+sc.w*.8)d.dir=-1;
   leapTo(d,d.x+d.dir*(lively?rnd(200,620):rnd(120,260))*q,floorY(d.s),d.on||!lively?rnd(40,110)*q:rnd(.25,.7)*sc.h);
 }
+// 휴대폰을 돌리면 서 있던 바닥이 옆면이 된다. 누운 채로 잠깐 떠 있다가 새 바닥으로 떨어진다.
+// q는 화면이 90도씩 돌아간 횟수(1, 2, 3)
+function turnScreen(q,list){
+  const o=screens[0],d=dogs[0],u=d&&o.w?cl((d.x-o.x)/o.w):.5,v=d&&o.h?cl((d.fy-o.y)/o.h):1,first=!ready;
+  setup(0,list);if(first||!d)return;
+  const c=screens[0],s=scaleOf(d),[nx,ny]=q===1?[v,1-u]:q===3?[1-v,u]:[1-u,1-v];
+  d.x=c.x+cl(nx*c.w,250*s,c.w-250*s);d.fy=c.y+cl(ny*c.h,min(460*s,c.h*.5),c.h*.55);
+  d.hop=d.hv=d.sit=d.lie=d.rear=d.wag=d.tilt=d.hang=d.v=0;d.mode='stand';d.left=rnd(3,6);
+  const a=q===1?-PI/2:q===3?PI/2:PI;
+  if(q!==2)d.dir=d.face=a<0?-1:1;
+  d.leap={vx:0,vy:0,t:0,T:1,spin:false,low:false,s:0,drop:true,wait:.4,y0:d.fy,a0:a,a};
+  bits.length=0;say(d,'휘융~',9);
+}
+function dropDown(d,dt){
+  const l=d.leap,s=scaleOf(d),f=floorY(0);
+  l.t+=dt;d.v=l.hit?0:420*s;
+  if(l.wait>0){l.wait-=dt;l.a=l.a0+sin(l.t*16)*.08;return}
+  l.vy=min(l.vy+G*.6*dt,1000);d.fy+=l.vy*dt;
+  const k=cl((d.fy-l.y0)/max(1,(f-l.y0)*.85));l.a=l.hit?0:l.a0*(1-k*k*(3-2*k));
+  if(!l.hit&&l.vy>150&&random()<dt*26)bits.push({k:'dash',x:d.x+rnd(-190,190)*s,y:d.fy-rnd(250,420)*s,vx:0,vy:0,a:0,l:.22,s:rnd(40,110)*s});
+  if(l.vy<0||d.fy<f)return;
+  d.fy=f;puff(d,l.hit?3:9);
+  if(!l.hit&&l.vy>220){l.hit=true;l.a=0;l.vy*=-.26;say(d,pick(['착!','사뿐!','휴…']),1.8);return}
+  d.leap=null;d.v=0;if(d.sayT>2)d.sayT=1;
+  if(napping){d.mode='sleep';d.left=1e9}else{d.mode='stand';d.left=rnd(2,4);d.wag=1.2}
+}
 function fly(d,dt){
+  if(d.leap.drop){dropDown(d,dt);return}
   const l=d.leap,y=d.fy;l.vy+=G*dt;l.t+=dt;d.fy+=l.vy*dt;d.x+=l.vx*dt;d.v=abs(l.vx);
   const c=screens[l.s];
   if(l.vy<=0)return;
@@ -433,6 +462,7 @@ function rawDog(d){
   const s=scaleOf(d),y0=groundY(d),r=d.r,lp=d.leap,p=d.ph*TAU,moving=cl(abs(d.v)/(s*120))*(d.held?0:1);
   const air=d.held?0:lp?1:cl(d.hop/50),hop=d.hop*s*1.15,lying=d.lie>.5,sitting=!lying&&d.sit>.5,ext=!lying&&!sitting&&d.ext>.5;
   g.save();g.translate(d.x+(d.purr>0?sin(T*58)*2.2*s:0),y0-hop);
+  if(lp&&lp.a){g.translate(0,-176*s);g.rotate(lp.a);g.translate(0,176*s)}
   const scr=d.rear>.5,f=d.face,ff=abs(f)<.14?(f<0?-.14:.14):f;
   // 자세가 바뀔 때 살짝 눌렸다 펴진다
   const mid=v=>sin(PI*cl(v)),sq=1-.13*max(mid(d.sit),mid(d.lie),mid(d.ext),mid(d.rear));
@@ -448,7 +478,7 @@ function rawDog(d){
   g.restore();
 }
 // 앱에서는 밝은 창 위에서도 흰 털이 보이도록 실루엣으로 얇은 윤곽선을 깐다
-const A1=document.createElement('canvas').getContext('2d'),A2=document.createElement('canvas').getContext('2d');
+const A1=document.createElement('canvas').getContext('2d',soft),A2=document.createElement('canvas').getContext('2d',soft);
 function drawDog(d){
   const s=scaleOf(d),y0=groundY(d),hop=d.hop*s*1.15,air=d.leap?1:cl(d.hop/50);
   if(!d.leap&&!(APP&&d.held))E(d.x,y0+1,(d.lie>.5?205:d.rear>.5?190:d.sit>.5?140:185)*s*(1-air*.3),12*s,night?'#0005':'#3a2c1c26');
@@ -477,6 +507,7 @@ function drawBit(b){
   else if(b.k==='scrap'){g.rotate(b.rot+b.a*5);g.strokeStyle='#c4a473';g.lineWidth=1.4*b.s;g.lineCap='round';g.beginPath();g.moveTo(-2.4*b.s,0);g.lineTo(2.4*b.s,0);g.stroke()}
   else if(b.k==='purr'){g.rotate(sin(b.a*6)*.09);g.font=`${11*b.s}px Jua,"Apple SD Gothic Neo","Malgun Gothic",sans-serif`;g.textAlign='center';g.lineJoin='round';g.lineWidth=PET?2.2:3;g.strokeStyle='#fffdf6';g.strokeText(b.t,sin(b.a*34)*.7,0);g.fillStyle='#c9743a';g.fillText(b.t,sin(b.a*34)*.7,0)}
   else if(b.k==='z'){g.font=`${(10+k*8)*b.s}px Jua,sans-serif`;g.fillStyle=APP?'#7f8fb0':night?'#dfe8ff':'#fffdf0';if(APP){g.strokeStyle='#fff';g.lineWidth=PET?1.8:3;g.lineJoin='round';g.strokeText('z',0,0)}g.fillText('z',sin(b.a*3)*4,0)}
+  else if(b.k==='dash'){g.strokeStyle='#9fb4c8';g.lineWidth=1.4;g.lineCap='round';g.beginPath();g.moveTo(0,0);g.lineTo(0,-b.s);g.stroke()}
   else{g.globalAlpha*=.6;E(0,0,b.s*(.6+k),b.s*(.45+k*.7),APP?'#d9d2c6':night?'#7fa98a':'#dcefb4')}
   g.restore();
 }
@@ -526,7 +557,7 @@ function drawFlies(){
     else{const k=.25+.75*abs(sin(T*9+f.p));E(x-5*k,y-3,6*k,8,'#fff6d8');E(x+5*k,y-3,6*k,8,'#ffd98a');E(x,y,1.4,6,'#6b4a35')}}
 }
 // 들려 있을 때는 다리가 아래로 늘어지므로 그만큼 창을 내린다
-const lift=d=>(d.hang||0)*95*scaleOf(d);
+const lift=d=>((d.hang||0)*95+(d.leap&&d.leap.a?abs(sin(d.leap.a))*12:0))*scaleOf(d);
 function draw(){
   if(PET){const d=dogs[0];g.setTransform(R,0,0,R,0,0);g.clearRect(0,0,W,H);if(!d)return;g.translate(W/2-d.x,H-5-d.fy-lift(d))}
   else if(APP){const v=screens[me];g.setTransform(R,0,0,R,0,0);g.clearRect(0,0,W,H);g.translate(-v.x,-v.y)}else drawScene();
@@ -577,9 +608,10 @@ function remove(){
 }
 function setup(i,list){
   // 창 크기가 정해지기 전에 불리면 폭이 0이라 비율을 구할 수 없다
+  if(PET&&ready&&JSON.stringify(list)===JSON.stringify(screens))return;
   const old=screens,first=PET&&!ready;me=i;screens=list;ready=true;plats=[];
   if(me){dogs.length=0;return}
-  dogs.forEach(d=>{const o=old[d.s]||old[0],k=d.s<list.length?d.s:0,c=list[k];d.x=c.x+(first||!o.w?rnd(.12,.88):cl((d.x-o.x)/o.w,.05,.95))*c.w;d.s=k;d.fy=floorY(k);d.on=d.leap=d.held=null;if(d.mode==='travel'){d.mode='stand';d.left=2}});
+  dogs.forEach(d=>{const o=old[d.s]||old[0],k=d.s<list.length?d.s:0,c=list[k];d.x=c.x+(first||!o.w?rnd(.12,.88):cl((d.x-o.x)/o.w,.05,.95))*c.w;const f=d.leap&&d.leap.drop?d.leap:null;d.s=k;d.fy=f?min(d.fy,floorY(k)):floorY(k);d.on=d.held=null;d.leap=f;if(d.mode==='travel'){d.mode='stand';d.left=2}});
   ball=null;press=null;dogs.forEach(d=>{d.carry=false;if(d.mode==='chase'||d.mode==='bring'){d.mode='stand';d.left=2}});
 }
 function setState(o){if(!me)return;T=o.T;size=o.size;dogs.splice(0,9,...o.dogs);bits.splice(0,1e4,...o.bits);ball=o.ball;draw()}
@@ -592,7 +624,7 @@ document.getElementById('nap').onclick=()=>setNap(!napping);
 function shake(){if(napping)setNap(false);dogs.forEach(d=>{if(!d.held&&!d.leap&&d.mode!=='chase'&&d.mode!=='bring')butt(d)})}
 function purrAll(){if(napping)setNap(false);dogs.forEach(d=>{if(!d.held&&!d.leap&&d.mode!=='chase'&&d.mode!=='bring')purr(d,6)})}
 function yawn(){if(napping)setNap(false);dogs.forEach(d=>{if(!d.held&&!d.leap&&d.mode!=='chase'&&d.mode!=='bring'){d.mode='stretch';d.left=rnd(3,4.5)}})}
-window.corgi={yawn,purr:purrAll,napping:()=>napping,remove,setup,state:setState,ptr,shake,travel,lively:v=>{lively=v},wins:setWins,roam:v=>{roam=v},bigLeap,leapTo,add,ball:randomThrow,nap:()=>setNap(!napping),one:()=>{if(!dogs.length){add();return}dogs.length=1;target=null;press=null;ball=null;dogs[0].carry=false},size:v=>{size=v},step,draw,dogs,throwBall};
+window.corgi={yawn,purr:purrAll,turn:turnScreen,napping:()=>napping,remove,setup,state:setState,ptr,shake,travel,lively:v=>{lively=v},wins:setWins,roam:v=>{roam=v},bigLeap,leapTo,add,ball:randomThrow,nap:()=>setNap(!napping),one:()=>{if(!dogs.length){add();return}dogs.length=1;target=null;press=null;ball=null;dogs[0].carry=false},size:v=>{size=v},step,draw,dogs,throwBall};
 addEventListener('resize',resize);
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',scene);
 new MutationObserver(scene).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
@@ -603,9 +635,11 @@ let posted=0;
 // 가만히 있을 때는 덜 자주 그려서 배터리를 아낀다
 function petFrame(t){
   const d=dogs[0];if(!ready||!d){setTimeout(()=>requestAnimationFrame(frame),100);return}
-  const still=!d.held&&!press&&!d.leap&&d.hop<=0&&abs(d.v)<1&&!ball&&d.wag<=0;
-  setTimeout(()=>requestAnimationFrame(frame),still&&d.mode==='sleep'?140:still&&(d.mode==='sit'||d.mode==='stand')?75:30);
-  let dt=min(.2,(t-last)/1000);last=t;while(dt>0){step(min(dt,.04));dt-=.04}draw();
+  const still=!d.held&&!press&&!d.leap&&d.hop<=0&&abs(d.v)<1&&!ball&&d.wag<=0&&abs(d.dir-d.face)<.02&&d.hang<.02,sleep=d.mode==='sleep';
+  const calmPose=still&&!(d.purr>0)&&abs(d.sit-(d.mode==='sit'?1:0))<.03&&abs(d.lie-(sleep?1:0))<.03&&d.rear<=0&&(sleep||!bits.length);
+  setTimeout(()=>requestAnimationFrame(frame),d.leap&&d.leap.drop?4:calmPose?sleep?290:170:34);
+  // 떨어지는 동안에는 기기가 느려도 밀린 시간을 건너뛰지 않고 모든 장면을 보여 준다
+  let dt=min(d.leap&&d.leap.drop?.04:.4,(t-last)/1000);last=t;while(dt>0){step(min(dt,.04));dt-=.04}draw();
   const s=scaleOf(d),b=ball&&!ball.held?ball:null;
   window.android?.frame(d.x,d.fy+lift(d),d.say&&d.sayT>0?d.say:'',d.x+d.dir*70*s*(d.rear>.5?0:1),d.fy-d.hop*s*1.15-(d.lie>.5?225:d.held?375:352)*s,b?b.x:-1,b?b.y:-1,b?b.rot:0);
 }
