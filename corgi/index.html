@@ -36,8 +36,8 @@ const calm=!APP&&matchMedia('(prefers-reduced-motion:reduce)').matches;
 const {PI,sin,cos,min,max,abs,random,hypot,exp,atan2}=Math,TAU=PI*2;
 const lerp=(a,b,t)=>a+(b-a)*t,cl=(v,a=0,b=1)=>max(a,min(b,v)),rnd=(a,b)=>a+random()*(b-a),pick=a=>a[random()*a.length|0];
 const mod=x=>((x%1)+1)%1;
-const RED={c:'#cd8d4f',d:'#b97a3f',l:'#dba268',m:'#9c6331'};
-const COATS=[RED,{c:'#38302d',d:'#251e1b',l:'#544842',m:'#120d0b',tan:'#c98246'},{c:'#b8703a',d:'#9f5c2c',l:'#cb8750',m:'#824820'},{c:'#e2b681',d:'#cd9d66',l:'#edcb9f',m:'#b18049'}];
+const RED={tube:['#3f9fd8','#2b7fb4','#ffe28c','#e8c25c'],c:'#cd8d4f',d:'#b97a3f',l:'#dba268',m:'#9c6331'};
+const COATS=[RED,{tube:['#ee6258','#c9463e','#fffdf8','#ddd5ca'],c:'#38302d',d:'#251e1b',l:'#544842',m:'#120d0b',tan:'#c98246'},{c:'#b8703a',d:'#9f5c2c',l:'#cb8750',m:'#824820'},{c:'#e2b681',d:'#cd9d66',l:'#edcb9f',m:'#b18049'}];
 const BANDS=['#d8433b','#2f7fc1','#f2b632','#3f9a6b'];
 const WHITE='#fffaf1',DARK='#33241d';
 let W=0,H=0,R=1,size=1,night=false,bg=null,T=0,last=0,napping=false;
@@ -52,7 +52,7 @@ const scaleOf=d=>base()*(APP?1:.82+.3*d.z);
 /* ---------- 코기 ---------- */
 function newDog(i,x){
   const d={coat:COATS[i%4],band:BANDS[i%4],x,z:[.8,.15,.5,1,.3][i%5],dir:random()<.5?-1:1,face:1,v:0,tv:0,ph:random(),mode:'run',left:rnd(2,4),
-    sit:0,lie:0,hop:0,hv:0,r:0,blink:rnd(1,4),pant:0,look:0,say:null,sayT:0,wag:0,id:i,carry:false,ex:0,s:0,fy:floorY(0),rear:0,to:0,on:null,leap:null,held:null,hang:0,tilt:0};
+    sit:0,lie:0,hop:0,hv:0,r:0,blink:rnd(1,4),pant:0,look:0,say:null,sayT:0,wag:0,id:i,carry:false,ex:0,s:0,fy:floorY(0),rear:0,to:0,on:null,leap:null,held:null,hang:0,gear:0,wet:false,tilt:0};
   d.face=d.dir;return d;
 }
 function add(k){
@@ -77,6 +77,8 @@ function carryDog(d,dt){
 function grab(d,x,y){d.held={x,y};d.leap=null;d.on=null;d.hv=0;d.wag=0;say(d,pick(['어어?','둥실둥실','어디 가요?']),1.6)}
 function release(d){
   d.held=null;
+  if(PET&&!napping&&d.mode!=='chase'&&d.mode!=='bring'&&floorY(d.s)-d.fy>SC(d).h*.25){d.x=cl(d.x,SC(d).x+40,SC(d).x+SC(d).w-40);startSwim(d);return}
+  d.wet=false;
   if(APP){const c=SC(d);d.x=cl(d.x,c.x+40,c.x+c.w-40);d.leap={vx:0,vy:0,t:0,T:1,spin:false,low:false,s:d.s}}
   else{d.hv=0;d.hop=max(d.hop,.01)}
   if(ball&&ball.d===d&&ball.s!==d.s){ball=null;d.carry=false;d.mode='stand'}
@@ -131,7 +133,7 @@ function turnScreen(q,list){
   d.hop=d.hv=d.sit=d.lie=d.rear=d.wag=d.tilt=d.hang=d.v=0;d.mode='stand';d.left=rnd(3,6);
   const a=q===1?-PI/2:q===3?PI/2:PI;
   if(q!==2)d.dir=d.face=a<0?1:-1;
-  d.leap={vx:0,vy:0,t:0,T:1,spin:false,low:false,s:0,drop:true,wait:.4,y0:d.fy,a0:a,a};
+  d.wet=false;d.leap={vx:0,vy:0,t:0,T:1,spin:false,low:false,s:0,drop:true,wait:.4,y0:d.fy,a0:a,a};
   bits.length=0;say(d,'휘융~',9);
 }
 function dropDown(d,dt){
@@ -147,7 +149,63 @@ function dropDown(d,dt){
   d.leap=null;d.v=0;if(d.sayT>2)d.sayT=1;
   if(napping){d.mode='sleep';d.left=1e9}else{d.mode='stand';d.left=rnd(2,4);d.wag=1.2}
 }
+/* ---------- 헤엄치기 (휴대폰 전용) ---------- */
+// 가끔 스노클과 튜브를 하고 떠올라 화면을 돌아다닌다. 앉을 만한 버튼이 있으면 그 위에, 없으면 물에 뜬 채로 쉰다.
+function startSwim(d,t=rnd(30,55)){
+  const low=d.fy>=floorY(d.s)-4;
+  d.on=null;d.hop=d.hv=d.rear=d.v=0;d.mode='stand';d.left=9;d.wet=true;if(ball&&ball.d===d)ball=null;d.carry=false;
+  d.leap={swim:true,vx:0,vy:0,t:0,T:1,wx:0,wy:0,a:0,wait:low?.8:.25,time:t,n:rnd(2,4)|0,rest:0,perch:null,to:null,end:false};
+  say(d,pick(low?['물놀이 간다!','풍덩!','헤엄치자!']:['어푸어푸','둥실둥실']),2);
+}
+function spots(){try{return JSON.parse(window.android?.spots?.()||'[]')}catch{return[]}}
+function findSpot(d){
+  const c=SC(d),s=scaleOf(d),a=spots().filter(([x,y])=>y>c.y+430*s&&y<c.y+c.h*.84&&x>c.x+180*s&&x<c.x+c.w-180*s);
+  return a.length?pick(a):null;
+}
+function swim(d,dt){
+  const l=d.leap,s=scaleOf(d),c=SC(d),fl=floorY(d.s),top=c.y+430*s,ease=k=>1-exp(-dt*k);
+  if(d.mode==='chase'||d.mode==='bring'){d.wet=false;d.leap={vx:0,vy:0,t:0,T:1,spin:false,low:true,s:d.s};return}
+  if(napping)l.end=true;
+  l.t+=dt;l.time-=dt;
+  if(l.wait>0){l.wait-=dt;d.v=0;return}
+  if(random()<dt*(l.rest>0?.5:1.5)&&d.gear>.9)bits.push({k:'bub',x:d.x+d.dir*70*s+rnd(-8,8)*s,y:d.fy-345*s,vx:rnd(-6,6),vy:rnd(-34,-20),a:0,l:rnd(.8,1.3),s:rnd(9,20)*s});
+  if(l.rest>0){
+    l.rest-=dt;d.v=0;
+    if(l.perch){
+      l.a+=(0-l.a)*ease(8);d.fy=l.perch[1];
+      if((l.chk-=dt)<0){l.chk=1.2;const p=l.perch;if(!spots().some(q=>abs(q[0]-p[0])<8&&abs(q[1]-p[1])<6)){l.rest=0;say(d,pick(['어푸!','어어?']),1.4)}}
+    }else{d.fy=l.y0+sin((l.t-l.t0)*1.5)*22*s;l.a+=(sin(l.t*1.1)*.07-l.a)*ease(3);d.x=cl(d.x+sin(l.t*.35)*22*s*dt,c.x+180*s,c.x+c.w-180*s)}
+    if(l.rest<=0||l.end){l.rest=0;l.perch=l.to=null;d.mode='stand'}
+    return;
+  }
+  if(!l.to){
+    if(l.end||l.time<0)l.to={x:cl(d.x+d.dir*rnd(20,120),c.x+180*s,c.x+c.w-180*s),y:fl,k:1};
+    else if(l.n-->0){let x,y,i=0;do{x=c.x+rnd(.12,.88)*c.w;y=rnd(top,max(top+20,c.y+c.h*.76))}while(hypot(x-d.x,y-d.fy)<min(c.w,c.h)*.35&&i++<9);l.to={x:cl(x,c.x+180*s,c.x+c.w-180*s),y,k:0}}
+    else{
+      l.n=rnd(2,4)|0;const p=findSpot(d);
+      if(p)l.to={x:p[0],y:p[1],k:2,p};
+      else{d.mode='sit';l.rest=rnd(7,14);l.y0=d.fy;l.t0=l.t;if(random()<.5)say(d,pick(['둥실둥실','시원하다','여기 좋다']),2);return}
+    }
+  }
+  // 버튼에는 위에서 내려앉는다
+  const q=l.to,dx=q.x-d.x,aim=q.k===2&&abs(dx)>14?q.y-90*s:q.y,dy=aim-d.fy,n=hypot(dx,dy)||1,sp=250*s*cl(n/(110*s),.22,1);
+  l.wx+=(dx/n*sp-l.wx)*ease(2.6);l.wy+=(dy/n*sp-l.wy)*ease(2.6);
+  d.x=cl(d.x+l.wx*dt,c.x+20,c.x+c.w-20);d.fy=min(fl,d.fy+(l.wy+(q.k&&n<60*s?0:cos(l.t*2.4)*36*s))*dt);
+  if(abs(l.wx)>40*s)d.dir=l.wx<0?-1:1;
+  l.a+=(cl(l.wy/(250*s),-1,1)*.24*d.dir-l.a)*ease(4);d.v=310*s;
+  if(q.k===1){if(d.fy>=fl-1.5){
+    d.fy=fl;d.leap=null;d.v=0;d.wet=false;puff(d,6);
+    if(napping){d.mode='sleep';d.left=9e9}else{d.mode='stand';d.left=rnd(3,5);d.wag=1.2;if(random()<.5)say(d,pick(['개운하다!','다녀왔어요','푸하!']),1.8)}
+  }}else if(n<(q.k?5:26)*max(1,s/.17)&&(q.k!==2||abs(dx)<=14)){
+    if(q.k===2){d.x=q.x;d.fy=q.y;l.perch=q.p;l.rest=rnd(14,30);l.chk=1.2;l.wx=l.wy=0;d.mode='sit';puff(d,3);say(d,pick(['착지!','여기 앉을래요','찾았다!']),1.6);l.time=max(l.time,l.rest+4)}
+    l.to=null;
+  }
+}
+const swimming=()=>!!dogs.find(d=>d.leap&&d.leap.swim);
+function swimToggle(){if(napping)setNap(false);dogs.forEach(d=>{if(d.leap&&d.leap.swim)d.leap.end=true;else if(!d.held&&!d.leap)startSwim(d)})}
+
 function fly(d,dt){
+  if(d.leap.swim){swim(d,dt);return}
   if(d.leap.drop){dropDown(d,dt);return}
   const l=d.leap,y=d.fy;l.vy+=G*dt;l.t+=dt;d.fy+=l.vy*dt;d.x+=l.vx*dt;d.v=abs(l.vx);
   const c=screens[l.s];
@@ -171,6 +229,7 @@ function footing(d){
 }
 function choose(d){
   if(napping){d.mode='sleep';d.left=9e9;return}
+  if(PET&&random()<.13){startSwim(d);return}
   if(roam&&screens.length>1&&random()<.14){travel(d,pick(screens.map((_,i)=>i).filter(i=>i!==d.s)));return}
   if(!calm&&random()<.09){butt(d);return}
   if(roam&&random()<(lively?.38:.07)){d.mode='run';d.left=rnd(1,3);bigLeap(d);return}
@@ -254,7 +313,7 @@ function step(dt){
       const j=APP&&roam&&d.mode!=='bring'?next(d.s,d.dir):-1;
       if(j>=0&&random()<.5)travel(d,j);else turn(d,-d.dir);
     }
-    d.hang+=((d.held?1:0)-d.hang)*(1-exp(-dt*14));if(!d.held)d.tilt*=exp(-dt*9);
+    d.gear=cl(d.gear+(d.wet?dt:-dt)*3);d.hang+=((d.held?1:0)-d.hang)*(1-exp(-dt*14));if(!d.held)d.tilt*=exp(-dt*9);
     if(!d.leap&&!d.held){d.v+=(tv-d.v)*(1-exp(-dt*(tv>d.v?3.2:5)));
     d.x+=d.dir*d.v*dt*(abs(d.face)<.5?.4:1)}
     d.x=!APP?cl(d.x,-150,W+150):d.leap||d.held?d.x:cl(d.x,c.x+20,c.x+c.w-20);
@@ -283,7 +342,35 @@ const F=(col,s,a=1)=>{g.fillStyle=col;if(a<1){const o=g.globalAlpha;g.globalAlph
 const LN=(s,col='#2c211d',w=5)=>{g.strokeStyle=col;g.lineWidth=w;g.lineCap=g.lineJoin='round';g.stroke(PT(s))};
 const WT='#fffdf8',WS='#ebdfd0',INK='#2c211d';
 const at=(x,y,r,fn,sx=1,sy=sx)=>{g.save();g.translate(x,y);if(r)g.rotate(r);if(sx!==1||sy!==1)g.scale(sx,sy);fn();g.restore()};
+/* ---------- 물놀이 도구 ---------- */
+// [가운데 x, y, 반지름 x, y, 굵기, 앞쪽이 시작하는 각도]
+function ring(d,k,front){
+  if(d.gear<.02)return;
+  const[cx,cy,rx,ry,w,a0]=GEAR[k],z=d.gear*(1+.25*sin(PI*d.gear)),N=5,st=PI/N,b=a0+(front?0:PI),col=d.coat.tube||RED.tube;
+  at(cx,cy,0,()=>{
+    g.lineCap='butt';g.strokeStyle='#2c3a4466';g.lineWidth=w+9;g.beginPath();g.ellipse(0,0,rx,ry,0,b,b+PI);g.stroke();
+    for(let i=0;i<N;i++){const A=b+i*st,B=A+st+.012,red=(i+(front?0:1))%2===0;
+      g.strokeStyle=red?col[0]:col[2];g.lineWidth=w;g.beginPath();g.ellipse(0,0,rx,ry,0,A,B);g.stroke();
+      g.strokeStyle=red?col[1]:col[3];g.lineWidth=w*.24;g.beginPath();g.ellipse(0,0,rx+(k==='sit'?w*.1:w*.37),ry+(k==='sit'?w*.37:w*.1),0,A,B);g.stroke()}
+    if(front){g.strokeStyle='#ffffffb0';g.lineWidth=w*.13;g.lineCap='round';g.beginPath();g.ellipse(0,0,rx-w*.12,ry-w*.2,0,a0+PI*.2,a0+PI*.46);g.stroke()}
+  },z);
+}
+// 물안경과 스노클. 얼굴을 그린 뒤 얼굴 좌표에 겹친다
+function mask(d){
+  if(d.gear<.02)return;
+  const[x,y,w,h,mx,my,sx]=GEAR.mask,col=d.coat.tube||RED.tube,z=d.gear*(1+.25*sin(PI*d.gear)),box=(e,q)=>{g.beginPath();g.roundRect(x-e,y-e,w+e*2,h+e*2,q);};
+  at(x+w/2,y+h/2,0,()=>{g.translate(-x-w/2,-y-h/2);
+    LN(`M${mx} ${my}C${mx+30} ${my+44} ${sx-6} ${my+38} ${sx} ${my-30}L${sx+14} 34`,'#2c3a44',25);
+    LN(`M${mx} ${my}C${mx+30} ${my+44} ${sx-6} ${my+38} ${sx} ${my-30}L${sx+14} 34`,'#fffdf8',15);
+    LN(`M${sx+11} 72L${sx+15} 26`,'#2c3a44',29);LN(`M${sx+11} 72L${sx+15} 26`,col[0],19);
+    LN(`M${x+w} ${y+h*.45}L${x+w+34} ${y+h*.36}M${x} ${y+h*.45}L${x-16} ${y+h*.4}`,'#2c3a44',17);
+    box(0,h*.46);g.fillStyle='#a9dcf055';g.fill();
+    g.strokeStyle='#2c3a44';g.lineWidth=19;g.stroke();g.strokeStyle=col[0];g.lineWidth=11;g.stroke();
+    LN(`M${x+18} ${y+h*.52}L${x+44} ${y+15}M${x+36} ${y+h*.62}L${x+58} ${y+22}`,'#ffffffa0',7);
+  },z);
+}
 const HP='M220 164C232 122 270 101 324 99C380 97 422 120 436 168C452 212 456 268 422 306C394 334 346 346 302 344C252 342 214 306 210 256C208 218 212 188 220 164Z';
+const GEAR={stand:[655,392,62,232,92,-PI/2],sit:[474,520,262,74,104,0],mask:[214,140,194,84,362,262,452]};
 // eye: 0 뜸, 1 감음(잠), 2 웃음 / mouth: 0~1 벌린 정도
 function head(d,eye,mouth,flopL=0,flopR=0){
   const c=d.coat.head||d.coat,pk='#e7b3a0';
@@ -305,6 +392,7 @@ function head(d,eye,mouth,flopL=0,flopR=0){
   if(eye===1)LN('M244 180C250 191 266 192 274 183M342 186C350 198 368 199 377 189');
   else if(eye===2)LN('M246 186C251 172 267 171 273 183M345 190C351 176 369 176 376 190');
   else{E(260,179,12,13.5,INK);E(360,185,12.5,14,INK);E(256,173,4.4,4.4,'#fff');E(356,179,4.6,4.6,'#fff')}
+  mask(d);
   if(d.carry&&ball)drawBall(296,292,36,0);
 }
 const PAW='M-38-34C-58-24-60-3-36-1H0C24-1 34-14 35-32L30-52H-24Z';
@@ -329,6 +417,7 @@ function drawStand(d,o){
   g.save();
   g.translate(0,-bob/KA);
   if(hg>.01){g.translate(460,300);g.rotate(tilt);g.translate(-460,-300)}
+  ring(d,'stand',false);
   const by=bob/KA*(1-hg);
   let a=place(766,0,lerp(.5,.1,r),0,1,170);leg(c,790,470,a[0],a[1]+by,124,56,.42,1,14,a[2]);
   a=place(392,0,lerp(.75,.6,r),1,1,170);leg({c:WS,d:WS},404,490,a[0],a[1]+by,106,56,.1,1,0,a[2]);
@@ -339,6 +428,7 @@ function drawStand(d,o){
   F(c.l,'M480 234C560 230 620 204 716 198C838 190 920 226 948 306C890 248 806 232 716 236C620 240 560 262 486 258Z',.75);
   F(WT,'M490 548C600 580 704 546 776 486L808 528C744 588 676 608 610 610C552 610 516 596 480 572Z');
   g.restore();
+  ring(d,'stand',true);
   a=place(824,0,0,0,0,176);leg(c,850,452,a[0],a[1]+by,204,64,.62,0,16,a[2]);
   LN('M764 506C744 446 772 404 822 382',c.m);
   F(WT,'M212 200C196 262 210 316 230 352L223 361L242 383L237 396L256 422C256 470 282 520 336 552C384 580 440 586 480 562C484 506 456 450 466 396L486 366L482 348L498 318C500 280 470 236 440 200Z');
@@ -353,6 +443,7 @@ function drawStand(d,o){
 }
 function drawSit(d,o){
   const c=d.coat,b=sin(T*2.6+d.id)*.007;
+  ring(d,'sit',false);
   tailNub(d,680,632,.12+sin(T*(d.wag>0?26:8))*.2);
   at(400,668,0,()=>{g.translate(-400,-668);
     F(c.c,'M420 214C520 250 612 340 654 450C690 540 668 620 610 652L356 640C340 560 340 420 360 300Z');F(c.l,'M440 230C530 274 604 360 638 450C590 380 520 300 440 268Z',.75);
@@ -363,6 +454,7 @@ function drawSit(d,o){
     F(WT,'M360 520C400 530 440 516 456 496C452 550 442 590 440 630C444 656 430 667 404 668H368C344 664 346 646 366 638C380 630 372 570 360 520Z');LN('M372 668L374 656M390 668L392 656',INK,4);
     F(WS,'M238 322C296 362 402 350 448 276C460 308 428 374 350 378C296 380 254 358 238 322Z',.8);
   },1.13,1+b);
+  ring(d,'sit',true);
   g.save();g.translate(0,-b*400);g.translate(350,320);g.rotate(o.hr*1.8);g.translate(-350,-320);head(d,o.eye,o.mouth,0,o.tw);g.restore();
 }
 function drawSleep(d){
@@ -405,7 +497,7 @@ function drawButt(d){
 }
 function rawDog(d){
   const s=scaleOf(d),y0=groundY(d),r=d.r,lp=d.leap,p=d.ph*TAU,moving=cl(abs(d.v)/(s*120))*(d.held?0:1);
-  const air=d.held?0:lp?1:cl(d.hop/50),hop=d.hop*s*1.15,lying=d.lie>.5,sitting=!lying&&d.sit>.5;
+  const air=d.held?0:lp?(lp.swim?(lp.wait>0?0:.3):1):cl(d.hop/50),hop=d.hop*s*1.15,lying=d.lie>.5,sitting=!lying&&d.sit>.5;
   g.save();g.translate(d.x,y0-hop);
   if(lp&&lp.a){g.translate(0,-176*s);g.rotate(lp.a);g.translate(0,176*s)}
   if(d.rear>.5){g.scale(s*max(.14,sin((d.rear-.5)*PI))*.47,s*.47);g.translate(-365,-709);drawButt(d);g.restore();return}
@@ -452,6 +544,7 @@ function drawBit(b){
   if(b.k==='heart'){g.scale(b.s,b.s);g.fillStyle='#f2607a';g.beginPath();g.moveTo(0,5);g.bezierCurveTo(-11,-3,-6,-11,0,-5);g.bezierCurveTo(6,-11,11,-3,0,5);g.fill()}
   else if(b.k==='note'){g.scale(b.s,b.s);g.rotate(sin(b.a*5)*.2);g.fillStyle=g.strokeStyle='#e8743b';g.lineWidth=1.8;E(-3,5,3.6,2.8,'#e8743b',-.3);g.beginPath();g.moveTo(0,5);g.lineTo(0,-8);g.quadraticCurveTo(6,-6,6,-1);g.stroke()}
   else if(b.k==='z'){g.font=`${(10+k*8)*b.s}px Jua,sans-serif`;g.fillStyle=APP?'#7f8fb0':night?'#dfe8ff':'#fffdf0';if(APP){g.strokeStyle='#fff';g.lineWidth=PET?1.8:3;g.lineJoin='round';g.strokeText('z',0,0)}g.fillText('z',sin(b.a*3)*4,0)}
+  else if(b.k==='bub'){g.strokeStyle='#6fb6d6';g.lineWidth=max(.8,b.s*.28);g.beginPath();g.arc(sin(b.a*7)*2,0,b.s*(.7+k*.5),0,TAU);g.fillStyle='#dff3fb99';g.fill();g.stroke()}
   else if(b.k==='dash'){g.strokeStyle='#9fb4c8';g.lineWidth=1.4;g.lineCap='round';g.beginPath();g.moveTo(0,0);g.lineTo(0,-b.s);g.stroke()}
   else{g.globalAlpha*=.6;E(0,0,b.s*(.6+k),b.s*(.45+k*.7),APP?'#d9d2c6':night?'#7fa98a':'#dcefb4')}
   g.restore();
@@ -502,7 +595,7 @@ function drawFlies(){
     else{const k=.25+.75*abs(sin(T*9+f.p));E(x-5*k,y-3,6*k,8,'#fff6d8');E(x+5*k,y-3,6*k,8,'#ffd98a');E(x,y,1.4,6,'#6b4a35')}}
 }
 // 들려 있을 때는 다리가 아래로 늘어지므로 그만큼 창을 내린다
-const lift=d=>((d.hang||0)*95+(d.leap&&d.leap.a?abs(sin(d.leap.a))*50:0))*scaleOf(d);
+const lift=d=>((d.hang||0)*95+(d.leap&&d.leap.a?abs(sin(d.leap.a))*(d.leap.swim?265:50):0))*scaleOf(d);
 function draw(){
   if(PET){const d=dogs[0];g.setTransform(R,0,0,R,0,0);g.clearRect(0,0,W,H);if(!d)return;g.translate(W/2-d.x,H-5-d.fy-lift(d))}
   else if(APP){const v=screens[me];g.setTransform(R,0,0,R,0,0);g.clearRect(0,0,W,H);g.translate(-v.x,-v.y)}else drawScene();
@@ -556,7 +649,7 @@ function setup(i,list){
   if(PET&&ready&&JSON.stringify(list)===JSON.stringify(screens))return;
   const old=screens,first=PET&&!ready;me=i;screens=list;ready=true;plats=[];
   if(me){dogs.length=0;return}
-  dogs.forEach(d=>{const o=old[d.s]||old[0],k=d.s<list.length?d.s:0,c=list[k];d.x=c.x+(first||!o.w?rnd(.12,.88):cl((d.x-o.x)/o.w,.05,.95))*c.w;const f=d.leap&&d.leap.drop?d.leap:null;d.s=k;d.fy=f?min(d.fy,floorY(k)):floorY(k);d.on=d.held=null;d.leap=f;if(d.mode==='travel'){d.mode='stand';d.left=2}});
+  dogs.forEach(d=>{const o=old[d.s]||old[0],k=d.s<list.length?d.s:0,c=list[k];d.x=c.x+(first||!o.w?rnd(.12,.88):cl((d.x-o.x)/o.w,.05,.95))*c.w;const f=d.leap&&(d.leap.drop||d.leap.swim)?d.leap:null;if(f&&f.swim){f.to=f.perch=null;f.rest=0}d.s=k;d.fy=f?min(d.fy,floorY(k)):floorY(k);d.on=d.held=null;d.leap=f;if(d.mode==='travel'){d.mode='stand';d.left=2}});
   ball=null;press=null;dogs.forEach(d=>{d.carry=false;if(d.mode==='chase'||d.mode==='bring'){d.mode='stand';d.left=2}});
 }
 function setState(o){if(!me)return;T=o.T;size=o.size;dogs.splice(0,9,...o.dogs);bits.splice(0,1e4,...o.bits);ball=o.ball;draw()}
@@ -566,7 +659,7 @@ document.getElementById('black').onclick=()=>add(1);
 document.getElementById('butt').onclick=()=>shake();
 document.getElementById('nap').onclick=()=>setNap(!napping);
 function shake(){if(napping)setNap(false);dogs.forEach(d=>{if(!d.held&&!d.leap&&d.mode!=='chase'&&d.mode!=='bring')butt(d)})}
-window.corgi={turn:turnScreen,napping:()=>napping,remove,setup,state:setState,ptr,shake,travel,lively:v=>{lively=v},wins:setWins,roam:v=>{roam=v},bigLeap,leapTo,add,ball:randomThrow,nap:()=>setNap(!napping),one:()=>{if(!dogs.length){add();return}dogs.length=1;target=null;press=null;ball=null;dogs[0].carry=false},size:v=>{size=v},step,draw,dogs,throwBall};
+window.corgi={swim:swimToggle,swimming,turn:turnScreen,napping:()=>napping,remove,setup,state:setState,ptr,shake,travel,lively:v=>{lively=v},wins:setWins,roam:v=>{roam=v},bigLeap,leapTo,add,ball:randomThrow,nap:()=>setNap(!napping),one:()=>{if(!dogs.length){add();return}dogs.length=1;target=null;press=null;ball=null;dogs[0].carry=false},size:v=>{size=v},step,draw,dogs,throwBall};
 addEventListener('resize',resize);
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',scene);
 new MutationObserver(scene).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
@@ -576,14 +669,16 @@ dogs.push(newDog(0,W*.3),newDog(1,W*.65));
 if(PET){dogs.length=1;dogs[0].coat=COATS[+location.hash.slice(4)||0];dogs[0].x=W*rnd(.12,.88);dogs[0].mode='stand';dogs[0].left=3;say(dogs[0],'안녕!',3)}
 let posted=0;
 // 가만히 있을 때는 덜 자주 그려서 배터리를 아낀다
+let passing=false;
 function petFrame(t){
   const d=dogs[0];if(!ready||!d){setTimeout(()=>requestAnimationFrame(frame),100);return}
   const still=!d.held&&!press&&!d.leap&&d.hop<=0&&abs(d.v)<1&&!ball&&d.wag<=0&&abs(d.dir-d.face)<.02&&d.hang<.02,sleep=d.mode==='sleep';
   const calmPose=still&&!(d.purr>0)&&abs(d.sit-(d.mode==='sit'?1:0))<.03&&abs(d.lie-(sleep?1:0))<.03&&d.rear<=0&&(sleep||!bits.length);
-  setTimeout(()=>requestAnimationFrame(frame),d.leap&&d.leap.drop?4:calmPose?sleep?290:170:34);
+  setTimeout(()=>requestAnimationFrame(frame),d.leap&&d.leap.drop?4:d.leap&&d.leap.swim&&d.leap.rest>0&&!d.held?(d.leap.perch&&!bits.length?170:80):calmPose?sleep?290:170:34);
   // 떨어지는 동안에는 기기가 느려도 밀린 시간을 건너뛰지 않고 모든 장면을 보여 준다
   let dt=min(d.leap&&d.leap.drop?.04:.4,(t-last)/1000);last=t;while(dt>0){step(min(dt,.04));dt-=.04}draw();
-  const s=scaleOf(d),b=ball&&!ball.held?ball:null;
+  const s=scaleOf(d),b=ball&&!ball.held?ball:null,go=!!(d.leap&&d.leap.swim&&d.leap.rest<=0&&d.leap.wait<=0);
+  if(go!==passing){passing=go;window.android?.pass?.(go)}
   window.android?.frame(d.x,d.fy+lift(d),d.say&&d.sayT>0?d.say:'',d.x+d.dir*70*s*(d.rear>.5?0:1),d.fy-d.hop*s*1.15-(d.lie>.5?225:d.held?375:352)*s,b?b.x:-1,b?b.y:-1,b?b.rot:0);
 }
 function frame(t){

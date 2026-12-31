@@ -18,8 +18,8 @@ android {
         applicationId = "io.github.chohyungun.desktoppets"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "1.2.0"
+        versionCode = 3
+        versionName = "1.3.0"
     }
     signingConfigs {
         if (keystore.isNotEmpty()) create("release") {
@@ -36,6 +36,12 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
+    }
+    // 기본판은 권한을 더 요구하지 않는다. 버튼판에는 앱 버튼 위에 앉기 위한 접근성 서비스가 들어간다.
+    flavorDimensions += "spots"
+    productFlavors {
+        create("basic") { dimension = "spots" }
+        create("buttons") { dimension = "spots" }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

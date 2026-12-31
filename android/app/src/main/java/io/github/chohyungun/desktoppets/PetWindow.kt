@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.hardware.input.InputManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.HapticFeedbackConstants
@@ -41,6 +43,8 @@ class PetWindow(
     private val bubbleParams = overlayParams(1, 1, false)
     private val ball = BallView(context, pet.isCat)
     private val ballParams = overlayParams(1, 1, false)
+    private val passAlpha =
+        if (Build.VERSION.SDK_INT >= 31) context.getSystemService(InputManager::class.java).maximumObscuringOpacityForTouch else 1f
     private var area = Rect()
     private var size = .5f
     private var loaded = false
@@ -67,6 +71,16 @@ class PetWindow(
             // 이미 줄을 서 있으면 다시 세우지 않는다. 느린 기기에서 차례가 계속 밀려 창이 멈추는 것을 막는다.
             if (waiting.compareAndSet(false, true)) main.post(place)
         }
+
+        /** 헤엄쳐 다니는 동안에는 밑에 있는 앱을 그대로 누를 수 있게 한다 */
+        @JavascriptInterface
+        fun pass(on: Boolean) {
+            main.post { setPassing(on) }
+        }
+
+        /** 내려앉을 수 있는 버튼들의 [가운데 x, 위쪽 y, 폭] */
+        @JavascriptInterface
+        fun spots(): String = Spots.read().joinToString(",", "[", "]") { "[${it.exactCenterX() / dp},${it.top / dp},${it.width() / dp}]" }
     }
 
     init {
@@ -100,6 +114,8 @@ class PetWindow(
         params.x = area.centerX() - params.width / 2
         params.y = area.bottom - params.height
         wm.addView(web, params)
+        bubbleParams.alpha = passAlpha
+        ballParams.alpha = passAlpha
         bubble.visibility = View.GONE
         ball.visibility = View.GONE
         wm.addView(bubble, bubbleParams)
@@ -156,6 +172,15 @@ class PetWindow(
         moveBall(f)
     }
 
+    // 안드로이드 12부터는 불투명한 창이 덮은 자리의 터치가 막혀서, 허용되는 만큼 살짝 비치게 한다
+    private fun setPassing(on: Boolean) {
+        if (closed) return
+        val flag = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        params.flags = if (on) params.flags or flag else params.flags and flag.inv()
+        params.alpha = if (on) passAlpha else 1f
+        wm.updateViewLayout(web, params)
+    }
+
     private fun moveBubble(f: Frame) {
         if (f.say.isEmpty()) {
             if (bubble.visibility != View.GONE) bubble.visibility = View.GONE
@@ -197,7 +222,9 @@ class PetWindow(
     }
 
     fun call(name: String) = run("corgi.$name()")
-    fun isNapping(then: (Boolean) -> Unit) = run("corgi.napping()") { then(it == "true") }
+    /** 낮잠 중인지, 헤엄치는 중인지 */
+    fun ask(then: (napping: Boolean, swimming: Boolean) -> Unit) =
+        run("corgi.napping()+','+corgi.swimming()") { val (a, b) = it.trim('"').split(','); then(a == "true", b == "true") }
 
     fun close() {
         if (closed) return

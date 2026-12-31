@@ -217,7 +217,7 @@ class PetService : Service(), SharedPreferences.OnSharedPreferenceChangeListener
         return area
     }
 
-    private fun openMenu(window: PetWindow) = window.isNapping { napping ->
+    private fun openMenu(window: PetWindow) = window.ask { napping, swimming ->
         val item = { text: String, run: () -> Unit -> listOf(PetMenu.Item(text, run = run)) }
         val rows = mutableListOf<List<PetMenu.Item>>()
         if (window.pet.isCat) {
@@ -229,6 +229,7 @@ class PetService : Service(), SharedPreferences.OnSharedPreferenceChangeListener
             rows += item("공 던지기") { window.call("ball") }
             rows += item("씰룩씰룩") { window.call("shake") }
         }
+        rows += item(if (swimming) "그만 헤엄치기" else "헤엄치기") { window.call("swim") }
         rows += item(if (napping) "깨우기" else "재우기") { window.call("nap") }
         rows += listOf(
             PetMenu.Item("작게", keepOpen = true) { settings.size -= 10 },

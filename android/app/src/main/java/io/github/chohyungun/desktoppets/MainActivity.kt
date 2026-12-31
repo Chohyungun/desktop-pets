@@ -43,6 +43,15 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
             startActivity(Intent(SystemSettings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri()))
         }
         findViewById<Button>(R.id.toggle).setOnClickListener { toggle() }
+        findViewById<View>(R.id.spots_card).visibility = if (resources.getBoolean(R.bool.has_spots)) View.VISIBLE else View.GONE
+        findViewById<Switch>(R.id.spots).setOnClickListener {
+            if (Spots.isOn) Spots.turnOff?.invoke()
+            else {
+                Toast.makeText(this, R.string.spots_guide, Toast.LENGTH_LONG).show()
+                startActivity(Intent(SystemSettings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+            it.postDelayed(::refresh, 300)
+        }
     }
 
     private fun packageUri() = Uri.fromParts("package", packageName, null)
@@ -89,6 +98,7 @@ class MainActivity : Activity(), SharedPreferences.OnSharedPreferenceChangeListe
             setText(if (PetService.running) R.string.stop else R.string.start)
         }
         for ((pet, view) in switches) view.isChecked = settings.isOn(pet)
+        findViewById<Switch>(R.id.spots).isChecked = Spots.isOn
         findViewById<TextView>(R.id.size_label).text = getString(R.string.size, settings.size)
         findViewById<SeekBar>(R.id.size).progress = settings.size - Settings.MIN_SIZE
         findViewById<SeekBar>(R.id.height).progress = settings.height

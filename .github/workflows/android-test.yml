@@ -28,7 +28,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: python3 android/smoke_test.py android/app/build/outputs/apk/release/app-release.apk result
+          script: python3 android/smoke_test.py android/app/build/outputs/apk/basic/release/app-basic-release.apk result android/app/build/outputs/apk/buttons/release/app-buttons-release.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'result-${{ matrix.api }}', path: result }

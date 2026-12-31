@@ -1,11 +1,11 @@
-"""에뮬레이터에 앱을 깔고 기본 동작을 확인한다. 사용법: python3 smoke_test.py 앱.apk 결과폴더"""
+"""에뮬레이터에 앱을 깔고 기본 동작을 확인한다. 사용법: python3 smoke_test.py 기본판.apk 결과폴더 버튼판.apk"""
 import os
 import re
 import subprocess
 import sys
 import time
 
-APK, OUT = sys.argv[1], sys.argv[2]
+APK, OUT, BUTTONS = sys.argv[1:4]
 APP = "io.github.chohyungun.desktoppets"
 os.makedirs(OUT, exist_ok=True)
 
@@ -268,6 +268,92 @@ for i in range(8):
                 moved.add((i, n))
     check(f"다시 켜기 {i + 1}", len(b) == 2 and all(v[1] > 0 for v in b.values()), str(b))
 
+
+def swim(name):
+    """메뉴에서 헤엄치기를 누른다"""
+    x, y = body(calm(name))
+    sh(f"input swipe {x} {y} {x} {y} 900")
+    time.sleep(1.2)
+    m = windows().get("pet-menu")
+    if m:
+        rows = round((m[3] - m[1] - 12 * dp) / (44 * dp))
+        sh(f"input tap {(m[0] + m[2]) // 2} {int(m[1] + (6 + 44 * (rows - 5.5)) * dp)}")
+        time.sleep(1.5)
+    return bool(m)
+
+
+def passing(name):
+    """창이 터치를 통과시키는지"""
+    for block in re.split(r"\n  Window #", sh("dumpsys window windows")):
+        if name + "}" in block.split("\n", 1)[0]:
+            return "NOT_TOUCHABLE" in block
+    return False
+
+
+def resumed():
+    return re.search(r"m?ResumedActivity.*", sh("dumpsys activity activities"))[0]
+
+
+sh("am start -W -a android.settings.SETTINGS")
+time.sleep(2)
+before = resumed()
+check("헤엄 메뉴", swim("pet-corgi"))
+high, through, tapped = height, False, False
+for i in range(150):
+    v = windows()["pet-corgi"]
+    high = min(high, v[3])
+    if height * 0.3 < v[3] < height * 0.8 and passing("pet-corgi"):
+        if not through:
+            shot("16-swim")
+        through = True
+        sh(f"input tap {(v[0] + v[2]) // 2} {(v[1] + v[3]) // 2}")
+        time.sleep(1)
+        if resumed() != before:
+            tapped = True
+            break
+check("헤엄쳐 올라감", high < height * 0.75, str(high))
+check("헤엄치는 동안 터치 통과", through and tapped, f"{through} {tapped}")
+sh("input keyevent HOME")
+for i in range(140):
+    if windows()["pet-corgi"][3] > height * 0.85 and not passing("pet-corgi"):
+        break
+    time.sleep(1)
+check("헤엄을 마치고 바닥으로", windows()["pet-corgi"][3] > height * 0.85, str(windows()["pet-corgi"]))
+
+# 버튼판. 화면 읽기 도구를 쓰는 동안에는 접근성 서비스가 끊겨서 버튼 자리를 먼저 읽어 둔다
+print(adb("install", "-r", BUTTONS))
+sh("input keyevent HOME")
+time.sleep(2)
+sh("uiautomator dump /sdcard/ui.xml")
+icons = [tuple(map(int, b)) for b in re.findall(r'<node[^>]*clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', sh("cat /sdcard/ui.xml"))]
+print("버튼", icons)
+sh(f"settings put secure enabled_accessibility_services {APP}/{APP}.SpotService")
+sh("settings put secure accessibility_enabled 1")
+sh(f"am start -W -n {APP}/.MainActivity")
+time.sleep(2)
+shot("17-buttons-settings")
+at = find("불러내기") or (0, 0)
+sh(f"input tap {at[0]} {at[1]}")
+time.sleep(6)
+sh("input keyevent HOME")
+sat = None
+start = time.time()
+while not sat and time.time() - start < 420:
+    if windows()["pet-corgi"][3] > height * 0.85:
+        swim("pet-corgi")
+    a = windows().get("pet-corgi")
+    time.sleep(2.5)
+    b = windows().get("pet-corgi")
+    if a and a == b and a[3] < height * 0.88:
+        sat = a
+check("버튼 위에 앉기", sat is not None, str(sat))
+if sat:
+    shot("18-perch")
+    feet, mid = sat[3] - 5 * dp, (sat[0] + sat[2]) / 2
+    off = min((abs(feet - i[1]) + abs(mid - (i[0] + i[2]) / 2) for i in icons), default=None)
+    check("버튼 위쪽에 맞춰 앉음", off is not None and off < 6 * dp, f"{feet} {mid} 차이 {off}")
+
+print("헤엄 CPU:", sh("top -b -n 2 -d 5 | grep '[d]esktoppets' | tail -1"))
 log = adb("logcat", "-d", "-v", "brief")
 bad = [l for l in log.splitlines() if "FATAL EXCEPTION" in l or f"ANR in {APP}" in l or ("chromium" in l and "Uncaught" in l)]
 check("오류 없음", not bad, "\n".join(bad))

@@ -21,4 +21,9 @@
     <string name="hide">숨기기</string>
     <string name="show">다시 보기</string>
     <string name="quit">끄기</string>
+    <string name="spots">앱 버튼 위에 앉기</string>
+    <string name="spots_text">켜면 헤엄치다가 앱 아이콘이나 버튼 위에 내려앉습니다. 버튼의 위치만 읽고 글자나 입력한 내용은 읽지 않습니다. 이 기능이 켜져 있으면 금융 앱이 경고를 띄우거나 열리지 않을 수 있으니, 그럴 때는 꺼 주세요.</string>
+    <string name="spots_guide">설치된 앱에서 코기와 고양이 버튼 자리를 찾아 켜 주세요</string>
+    <string name="spots_service">코기와 고양이 버튼 자리</string>
+    <string name="spots_description">헤엄치던 동물이 앱 아이콘이나 버튼 위에 내려앉을 수 있도록 화면에 보이는 버튼의 위치를 읽습니다. 글자나 입력한 내용은 읽지 않고 저장하거나 보내지도 않습니다.</string>
 </resources>
