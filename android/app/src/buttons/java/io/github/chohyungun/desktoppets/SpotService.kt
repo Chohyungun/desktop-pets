@@ -10,15 +10,20 @@ import android.view.accessibility.AccessibilityWindowInfo
 
 /** 화면에 보이는 버튼의 위치만 읽는다. 글자나 입력 내용은 읽지 않고, 대신 누르지도 않는다. */
 class SpotService : AccessibilityService() {
+    private val reader = ::read
+
     override fun onServiceConnected() {
         if (Build.VERSION.SDK_INT >= 33) setCacheEnabled(false)
         Spots.turnOff = { disableSelf() }
-        Spots.reader = ::read
+        Spots.reader = reader
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
-        Spots.reader = null
-        Spots.turnOff = null
+        // 다시 연결된 뒤에 이전 연결이 늦게 끊기기도 한다
+        if (Spots.reader === reader) {
+            Spots.reader = null
+            Spots.turnOff = null
+        }
         return super.onUnbind(intent)
     }
 
@@ -26,10 +31,8 @@ class SpotService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     private fun read(): List<Rect> {
-        val root = windows
-            .filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-            .sortedByDescending { it.layer }
-            .firstNotNullOfOrNull { it.root } ?: return emptyList()
+        // 동물 창도 목록에 들어 있어서, 지금 쓰고 있는 앱의 창만 고른다
+        val root = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isFocused }?.root ?: return emptyList()
         val dp = resources.displayMetrics.density
         val found = mutableListOf<Rect>()
         val queue = ArrayDeque(listOf(root))

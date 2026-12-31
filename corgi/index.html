@@ -26,6 +26,8 @@ button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 <header><h1>코기 산책</h1><p>코기를 누르면 쓰다듬고, 끌면 번쩍 들어요. 풀밭을 누르면 공이 떨어져요.</p></header>
 <nav><button id="ball">공 던지기</button><button id="butt">씰룩씰룩</button><button id="add">한 마리 더</button><button id="black">까만 코기</button><button id="nap">모두 낮잠</button></nav>
 <script>
+// 오래된 웹뷰에는 roundRect가 없다
+{const P=CanvasRenderingContext2D.prototype;if(!P.roundRect)P.roundRect=function(x,y,w,h,r){r=Math.min(r,w/2,h/2);this.moveTo(x+r,y);this.arcTo(x+w,y,x+w,y+h,r);this.arcTo(x+w,y+h,x,y+h,r);this.arcTo(x,y+h,x,y,r);this.arcTo(x,y,x+w,y,r);this.closePath()}}
 {
 // PET: 휴대폰용. 작은 창 하나에 한 마리만 그리고, 창을 옮기는 일은 앱이 맡는다.
 const APP=document.documentElement.classList.contains('app'),PET=location.hash.startsWith('#pet');

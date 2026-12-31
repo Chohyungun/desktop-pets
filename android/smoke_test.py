@@ -84,13 +84,14 @@ def body(w):
 
 
 def calm(name):
-    """멈춰 서 있고 다른 동물과 겹치지 않을 때까지 기다린다"""
-    for _ in range(90):
+    """헤엄을 마치고 바닥에 멈춰 서서 다른 동물과 겹치지 않을 때까지 기다린다"""
+    end = time.time() + 150
+    while time.time() < end:
         a = windows().get(name)
         time.sleep(0.4)
         now = windows()
         alone = all(n == name or v[2] < a[0] or v[0] > a[2] for n, v in now.items() if n.startswith("pet-") and a)
-        if a and alone and a == now.get(name):
+        if a and alone and a == now.get(name) and a[3] > height * 0.85:
             return a
     return windows()[name]
 
@@ -157,12 +158,12 @@ shot("6-pat")
 x, y = body(calm("pet-cat"))
 path = track(f"input swipe {x} {y} {width // 2} {height // 3} 5000 & true", 60).get("pet-cat", [])
 check("끌어서 옮기기", path and min(path) < height * 0.6, f"{min(path, default=None)} ({len(path)}번 읽음)")
-time.sleep(3)
 x, y = body(calm("pet-cat"))
 sh(f"input swipe {x} {y} {width // 2} {height // 3} 3000 & sleep 2; screencap -p /sdcard/drag.png; wait")
 adb("pull", "/sdcard/drag.png", f"{OUT}/7-drag.png")
-time.sleep(3)
-check("놓으면 내려앉기", windows()["pet-cat"][3] > height * 0.8, str(windows()["pet-cat"]))
+time.sleep(2)
+now = calm("pet-cat")
+check("놓으면 헤엄치다 내려앉기", now[3] > height * 0.85, str(now))
 
 for pet, name in (("pet-cat", "8-menu-cat"), ("pet-corgi", "9-menu-corgi")):
     x, y = body(calm(pet))
@@ -271,15 +272,17 @@ for i in range(8):
 
 def swim(name):
     """메뉴에서 헤엄치기를 누른다"""
-    x, y = body(calm(name))
-    sh(f"input swipe {x} {y} {x} {y} 900")
-    time.sleep(1.2)
-    m = windows().get("pet-menu")
-    if m:
-        rows = round((m[3] - m[1] - 12 * dp) / (44 * dp))
-        sh(f"input tap {(m[0] + m[2]) // 2} {int(m[1] + (6 + 44 * (rows - 5.5)) * dp)}")
+    for _ in range(3):
+        x, y = body(calm(name))
+        sh(f"input swipe {x} {y} {x} {y} 900")
         time.sleep(1.5)
-    return bool(m)
+        m = windows().get("pet-menu")
+        if m:
+            rows = round((m[3] - m[1] - 12 * dp) / (44 * dp))
+            sh(f"input tap {(m[0] + m[2]) // 2} {int(m[1] + (6 + 44 * (rows - 5.5)) * dp)}")
+            time.sleep(1.5)
+            return True
+    return False
 
 
 def passing(name):
@@ -294,6 +297,9 @@ def resumed():
     return re.search(r"m?ResumedActivity.*", sh("dumpsys activity activities"))[0]
 
 
+sh(f"am start -W -n {APP}/.MainActivity")
+time.sleep(1)
+tap("노란 고양이")
 sh("am start -W -a android.settings.SETTINGS")
 time.sleep(2)
 before = resumed()
@@ -336,6 +342,8 @@ at = find("불러내기") or (0, 0)
 sh(f"input tap {at[0]} {at[1]}")
 time.sleep(6)
 sh("input keyevent HOME")
+time.sleep(2)
+print(sh("dumpsys accessibility | grep -E 'Bound services|Enabled services|A11yWindow|AccessibilityWindowInfo' | cut -c1-260"))
 sat = None
 start = time.time()
 while not sat and time.time() - start < 420:
