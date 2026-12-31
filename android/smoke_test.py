@@ -101,6 +101,9 @@ dp = int(re.search(r"(\d+)", sh("wm density"))[1]) / 160
 api = int(sh("getprop ro.build.version.sdk"))
 print("API", api, width, height, "dp", dp, re.search(r"Current WebView.*", sh("dumpsys webviewupdate")))
 
+# 막 켜진 에뮬레이터는 느려서 응답 없음 창이 뜨곤 한다
+sh("settings put global hide_error_dialogs 1")
+time.sleep(20)
 adb("logcat", "-c")
 print(adb("install", "-r", APK))
 sh(f"am start -W -n {APP}/.MainActivity")
@@ -293,32 +296,42 @@ def passing(name):
     return False
 
 
-def resumed():
-    return re.search(r"m?ResumedActivity.*", sh("dumpsys activity activities"))[0]
+def drawer():
+    """앱 서랍이 열려 있는지"""
+    for _ in range(3):
+        sh("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+        ui = sh("cat /sdcard/ui.xml")
+        if "<node" in ui:
+            return "apps_list_view" in ui
+    return False
 
 
 sh(f"am start -W -n {APP}/.MainActivity")
 time.sleep(1)
 tap("노란 고양이")
-sh("am start -W -a android.settings.SETTINGS")
+# 설정 화면은 다른 앱의 창을 가리므로 홈 화면에서 본다. 동물 위에서 쓸어 올려도 앱 서랍이 열려야 한다
+sh("input keyevent HOME")
 time.sleep(2)
-before = resumed()
+check("앱 서랍이 닫혀 있음", not drawer())
 check("헤엄 메뉴", swim("pet-corgi"))
-high, through, tapped = height, False, False
+high, through, opened = height, 0, False
 for i in range(150):
     v = windows()["pet-corgi"]
     high = min(high, v[3])
-    if height * 0.3 < v[3] < height * 0.8 and passing("pet-corgi"):
+    if height * 0.3 < v[3] < height * 0.75 and passing("pet-corgi"):
         if not through:
             shot("16-swim")
-        through = True
-        sh(f"input tap {(v[0] + v[2]) // 2} {(v[1] + v[3]) // 2}")
-        time.sleep(1)
-        if resumed() != before:
-            tapped = True
+            v = windows()["pet-corgi"]
+        through += 1
+        x, y = (v[0] + v[2]) // 2, (v[1] + v[3]) // 2
+        sh(f"input swipe {x} {y} {x} {max(20, y - height // 3)} 250")
+        time.sleep(1.5)
+        opened = drawer()
+        if opened or through == 4:
             break
 check("헤엄쳐 올라감", high < height * 0.75, str(high))
-check("헤엄치는 동안 터치 통과", through and tapped, f"{through} {tapped}")
+check("헤엄치는 동안 터치 통과", opened, f"{through}번 시도")
+shot("16-swim-drawer")
 sh("input keyevent HOME")
 for i in range(140):
     if windows()["pet-corgi"][3] > height * 0.85 and not passing("pet-corgi"):
